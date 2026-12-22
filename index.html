@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Hegemonia 1900–2026</title>
+    <meta
+      name="description"
+      content="Jogo de estratégia geopolítica offline de 1900 a 2026 com mapa-múndi completo, economia de recursos reais, diplomacia, IndexedDB, Web Workers e PWA."
+    />
+    <meta property="og:title" content="Hegemonia 1900–2026" />
+    <meta
+      property="og:description"
+      content="Simulador geopolítico offline (1900–2026) com economia real, diplomacia interna/externa e persistência local."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#0B131E" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Hegemonia" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Top Bar: 3-zone layout (Brand/Nation · Clock/Mode · Treasury/PWA) -->
+      <header class="top-bar" role="banner">
+        <div class="top-zone-brand">
+          <button id="btn-nation-switch" class="nation-trigger" type="button" aria-label="Abrir menu do país">
+            <span id="player-swatch" class="country-flag" aria-hidden="true">🏳️</span>
+            <span id="player-name" class="nation-name">Carregando...</span>
+          </button>
+        </div>
+
+        <div class="top-zone-clock" aria-label="Controles de tempo">
+          <button id="btn-play-pause" class="btn-icon-text" type="button" aria-pressed="false" aria-label="Pausar ou iniciar simulação">
+            <span id="play-icon" aria-hidden="true">▶</span>
+            <span id="date-display" class="tabular date-text">01 Jan 1900</span>
+          </button>
+          <div class="speed-group" role="group" aria-label="Velocidade do ciclo diário">
+            <button class="speed-btn is-active" data-speed="3000" type="button" aria-label="Velocidade normal: 1 dia a cada 3 segundos" title="1 dia a cada 3 segundos">3s</button>
+            <button class="speed-btn" data-speed="1000" type="button" aria-label="Acelerador: 1 dia por segundo" title="Acelerador: 1 dia por segundo">⚡1s</button>
+          </div>
+        </div>
+
+        <div class="top-zone-actions">
+          <button id="treasury-readout" class="treasury-readout" type="button" aria-label="Abrir detalhes do tesouro nacional" aria-haspopup="dialog" aria-expanded="false" data-info-title="Tesouro e Fluxo Financeiro" data-info-meta="Detalhamento carregando" data-info-body="Tesouro atual::£0\nReceita mensal::£0\nDespesa mensal::£0\nSaldo mensal::£0\nVariação diária::£0/d">
+            <span id="treasury-value" class="tabular">£0</span>
+            <span id="treasury-delta" class="tabular delta-text">+0</span>
+          </button>
+          <button id="btn-install-pwa" class="btn-install is-hidden" type="button">Instalar</button>
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <main class="workspace">
+        <!-- Map Viewport -->
+        <section class="map-stage" aria-label="Mapa-múndi geopolítico interativo">
+          <canvas id="world-canvas" tabindex="0" aria-label="Mapa-múndi de estados, países e continentes"></canvas>
+
+          <!-- Central flutuante de missões, exército próprio e recrutamento -->
+          <section id="mission-tracker" class="mission-tracker" role="region" aria-label="Central de operações">
+            <div class="mission-tracker-head">
+              <button id="mission-tracker-toggle" class="mission-tracker-title" type="button" aria-expanded="true">
+                <span class="mission-tracker-emblem" aria-hidden="true">✦</span>
+                <span>Central</span>
+                <span id="mission-tracker-count" class="mission-tracker-count tabular">0</span>
+              </button>
+              <button id="mission-tracker-collapse" class="mission-tracker-collapse" type="button" aria-label="Ocultar rastreador de missões">Ocultar</button>
+            </div>
+            <div id="mission-tracker-tabs" class="mission-tracker-tabs" role="tablist" aria-label="Categorias da central">
+              <button type="button" class="mission-tracker-tab is-active" data-tracker-tab="missions" role="tab" aria-selected="true">Missões</button>
+              <button type="button" class="mission-tracker-tab" data-tracker-tab="units" role="tab" aria-selected="false">Meu exército</button>
+              <button type="button" class="mission-tracker-tab" data-tracker-tab="recruitment" role="tab" aria-selected="false">Recrutamento</button>
+            </div>
+            <div id="mission-tracker-list" class="mission-tracker-list"></div>
+          </section>
+
+          <!-- Legend, Palette & Independent Layer Controls -->
+          <div class="map-legend-wrap">
+            <button id="btn-legend-toggle" class="legend-toggle-btn" type="button" aria-expanded="false">
+              Legenda e Camadas
+            </button>
+            <div id="map-legend-panel" class="map-legend-panel is-hidden" role="region" aria-label="Legenda, paleta e camadas do mapa"></div>
+          </div>
+
+          <!-- Google Maps style Coordinate & Metric Scale HUD -->
+          <div id="map-geo-hud" class="map-geo-hud" aria-label="Coordenadas geográficas e escala">
+            <span id="hud-coords" class="tabular">0.00° N, 0.00° L</span>
+            <span class="hud-scale-wrap">
+              <span id="hud-scale-label" class="tabular">2000 km</span>
+              <span id="hud-scale-bar" class="hud-scale-bar"></span>
+            </span>
+          </div>
+
+          <!-- Touch-Friendly Map Zoom Controls -->
+          <div class="map-zoom-controls" aria-label="Controles de zoom do mapa">
+            <button id="btn-zoom-in" class="zoom-btn" type="button" aria-label="Aproximar mapa">+</button>
+            <button id="btn-zoom-out" class="zoom-btn" type="button" aria-label="Afastar mapa">−</button>
+            <button id="btn-zoom-reset" class="zoom-btn" type="button" aria-label="Centralizar mapa-múndi">⟲</button>
+          </div>
+
+          <!-- Desktop Hover Tooltip -->
+          <div id="map-tooltip" class="map-tooltip is-hidden" role="status" aria-live="polite"></div>
+
+          <!-- Active Selected Unit & Move-Order Bar -->
+          <div id="move-order-banner" class="move-order-banner is-hidden" role="status" aria-live="polite">
+            <span id="move-order-dot" class="move-order-dot" aria-hidden="true"></span>
+            <div class="move-order-copy">
+              <strong id="move-order-title">Unidade selecionada</strong>
+              <span id="move-order-text">Selecione o destino no mapa</span>
+            </div>
+            <div class="move-order-actions">
+              <button id="btn-retreat-unit" class="btn btn-sm btn-danger is-hidden" type="button">Recuar</button>
+              <button id="btn-stop-unit-move" class="btn btn-sm is-hidden" type="button">Parar</button>
+              <button id="btn-inspect-unit" class="btn btn-sm" type="button">Detalhes</button>
+              <button id="btn-cancel-move-order" class="btn btn-sm btn-danger" type="button" aria-label="Desmarcar unidade">✕</button>
+            </div>
+          </div>
+
+          <!-- Compact Live Battle Inspector Card -->
+          <div id="battle-panel" class="battle-panel is-hidden" role="region" aria-label="Detalhes da batalha em andamento"></div>
+
+          <!-- Non-intrusive Toast Feedback -->
+          <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+        </section>
+
+        <!-- Full-Container Internal Navigation View -->
+        <aside id="inspector-panel" class="inspector-panel" aria-label="Painel de comando e inspeção">
+          <header class="panel-header">
+            <div class="panel-header-left">
+              <button id="btn-panel-back" class="panel-back-btn" type="button" aria-label="Voltar">&lt;</button>
+              <h2 id="panel-header-title" class="panel-header-title">Menu</h2>
+            </div>
+            <button id="btn-close-sheet" class="close-sheet-btn" type="button" aria-label="Fechar página">✕ Fechar</button>
+          </header>
+          <nav id="panel-breadcrumb" class="panel-breadcrumb" aria-label="Caminho de navegação"></nav>
+          <div id="panel-body" class="panel-body"></div>
+        </aside>
+      </main>
+
+      <!-- Bottom Navigation Bar (4 Options) -->
+      <nav class="bottom-nav" aria-label="Barra de menu inferior">
+        <button class="nav-btn is-active" data-nav="map" type="button">
+          <span class="nav-glyph" aria-hidden="true">◎</span>
+          <span class="nav-label">Mapa</span>
+        </button>
+        <button class="nav-btn" data-nav="states" type="button">
+          <span class="nav-glyph" aria-hidden="true">⚑</span>
+          <span class="nav-label">Estados</span>
+        </button>
+        <button class="nav-btn" data-nav="economy" type="button">
+          <span class="nav-glyph" aria-hidden="true">▤</span>
+          <span class="nav-label">Economia</span>
+        </button>
+        <button class="nav-btn" data-nav="menu" type="button">
+          <span class="nav-glyph" aria-hidden="true">☰</span>
+          <span class="nav-label">Menu</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Modal: Country & Historical Era Picker / iOS Install Guide -->
+    <div id="modal-backdrop" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 id="modal-title" class="modal-title">Configuração de Campanha</h2>
+          <button id="btn-modal-close" class="zoom-btn" type="button" aria-label="Fechar janela">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Full-Screen Campaign Selector (Globais & Teatros Regionais estilo Supremacy 1914) -->
+    <div id="campaign-start-screen" class="campaign-screen" role="dialog" aria-modal="true" aria-label="Seleção de Campanha">
+      <div id="campaign-start-body" class="campaign-screen-inner">
+        <div class="camp-loading-state">Carregando campanhas…</div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

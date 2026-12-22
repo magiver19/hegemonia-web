@@ -1,0 +1,6 @@
+{
+  "name": "Original GeoStrategy Offline",
+  "description": "A browser-based geopolitical strategy simulation from 1900-2026, featuring a complex economic engine and offline PWA functionality.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
